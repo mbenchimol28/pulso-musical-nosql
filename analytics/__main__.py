@@ -200,7 +200,7 @@ def catalog_docs(source, run, audit):
             genres = {row["genre_id"]: row["title"] for row in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8"))}
         with archive.open("fma_metadata/tracks.csv") as raw:
             rows = csv.reader(io.TextIOWrapper(raw, encoding="utf-8", newline=""))
-            fields = dict(zip(zip(next(rows), next(rows)), range(10000)))
+            fields = {key: index for index, key in enumerate(zip(next(rows), next(rows)))}
             next(rows)
             seen = set()
 

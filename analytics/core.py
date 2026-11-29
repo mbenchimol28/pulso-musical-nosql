@@ -85,11 +85,6 @@ def sao_paulo():
         raise ValueError("Instale tzdata para converter horários em America/Sao_Paulo.") from exc
 
 
-def local_time(value):
-    parsed = timestamp(value)
-    return parsed.astimezone(sao_paulo()) if parsed else None
-
-
 def named(text, prefixes):
     if not isinstance(text, str):
         return None

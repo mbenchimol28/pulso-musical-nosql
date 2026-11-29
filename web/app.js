@@ -43,8 +43,10 @@ function chart(section) {
   }
   const list = node("ul");
   const max = Math.max(1, ...section.rows.map((row) => row[1]));
-  const visible = section.rows.length > 10 && /semana|ano|horários/i.test(section.title) ?
-    section.rows.slice(-10) : section.rows.slice(0, 10);
+  const ordered = section.columns[0] === "Hora local"
+    ? [...section.rows].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    : section.rows;
+  const visible = /semana|ano/i.test(section.title) ? ordered.slice(-10) : ordered.slice(0, 10);
   for (const [label, value] of visible) {
     const item = node("li");
     const labelNode = node("span", label);
