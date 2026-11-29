@@ -1,0 +1,15 @@
+services:
+  mongo:
+    image: mongo:8.0.18
+    ports:
+      - "127.0.0.1:27128:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: analytics_operator
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?defina a senha de administração}
+      MONGO_TAKEOUT_PASSWORD: ${MONGO_TAKEOUT_PASSWORD:?defina a senha de importação pessoal}
+      MONGO_DEMO_PASSWORD: ${MONGO_DEMO_PASSWORD:?defina a senha de importação pública}
+    volumes:
+      - pulso_data:/data/db
+      - ./mongo/init.js:/docker-entrypoint-initdb.d/10-users.js:ro
+volumes:
+  pulso_data:

@@ -1,0 +1,9 @@
+{
+  "name": "Free Music Archive",
+  "author": "Michaël Defferrard, Kirell Benzi, Pierre Vandergheynst e Xavier Bresson",
+  "license": "CC BY 4.0 · metadados",
+  "period": "Arquivo de pesquisa publicado em 2017",
+  "url": "https://github.com/mdeff/fma#data",
+  "download": "https://os.unil.cloud.switch.ch/fma/fma_metadata.zip",
+  "sha256": "d9527a5297a65da31c5676484d5047c3e2b8a8060ce72a46e26158be736bf265"
+}
