@@ -128,7 +128,7 @@ def config(meta):
         metrics.update({
             main: (count_kind("Faixa de catálogo"), number),
             alt: ("SUM(Fato[Visualizacoes])", number),
-            "Nomes de artista": ("DISTINCTCOUNTNOBLANK(Fato[Origem])", number),
+            "Nomes de artista": ("DISTINCTCOUNTNOBLANK(Fato[Artista])", number),
             "Títulos de álbum": ("DISTINCTCOUNTNOBLANK(Fato[Album])", number),
         })
         cards = [main, "Nomes de artista", "Títulos de álbum", "Duração média (min)", "Cobertura de data"]
@@ -139,6 +139,8 @@ def config(meta):
         metrics.update({
             main: (count_kind("Escuta"), number),
             "Faixas únicas": ('CALCULATE(DISTINCTCOUNTNOBLANK(Fato[ConteudoID]), ' + mfilter + ', KEEPFILTERS(Fato[Estado] = "Válido"))', number),
+            "Escutas com artista": ('CALCULATE([Escutas], KEEPFILTERS(Fato[Artista] <> BLANK()))', number),
+            "Artistas na coleção": ('CALCULATE(DISTINCTCOUNTNOBLANK(Fato[Artista]), ' + filter_type("Faixa salva") + ')', number),
             "Escutas identificadas": ('CALCULATE([Escutas], KEEPFILTERS(Fato[ConteudoID] <> BLANK()))', number),
             "Repetições": ("[Escutas identificadas] - [Faixas únicas]", number),
             "Faixas salvas": (count_kind("Faixa salva"), number),
@@ -146,8 +148,8 @@ def config(meta):
             alt: ('CALCULATE([Escutas], KEEPFILTERS(Fato[NaBiblioteca] = 1))', number),
             "Cobertura da biblioteca": ("DIVIDE([Escutas com vínculo], [Escutas])", percent),
         })
-        cards = [main, "Faixas únicas", "Repetições", "Faixas salvas", "Cobertura da biblioteca"]
-        info = "Uma escuta é um evento registrado. Um vínculo com a biblioteca exige ID exato. O canal do vídeo pode aparecer no campo de origem quando o artista está ausente."
+        cards = [main, "Faixas únicas", "Artistas na coleção", "Faixas salvas", "Escutas com artista"]
+        info = "Uma escuta é um evento registrado. O artista vem da biblioteca quando há vínculo por ID. Os canais do histórico têm um campo próprio. O Takeout musical não fornece gêneros."
     elif public:
         main, alt = "Visualizações no recorte", "Curtidas por 100 views"
         metrics.update({
@@ -169,6 +171,7 @@ def config(meta):
             alt: (count_kind("Pesquisa"), number),
             "Vídeos únicos": ('CALCULATE(DISTINCTCOUNTNOBLANK(Fato[ConteudoID]), ' + filter_type("Visualização")
                               + ', KEEPFILTERS(Fato[Estado] = "Válido"))', number),
+            "Canais assistidos": ('CALCULATE(DISTINCTCOUNTNOBLANK(Fato[Canal]), ' + filter_type("Visualização") + ')', number),
             "Inscrições": (count_kind("Inscrição"), number),
             "Vídeos próprios": (count_kind("Vídeo próprio"), number),
             "Eventos Google Ads": ('CALCULATE([Eventos], KEEPFILTERS(Fato[Estado] = "Google Ads"))', number),
@@ -178,8 +181,8 @@ def config(meta):
             "Itens de playlists": ("CALCULATE(SUM(Fato[Quantidade]), " + filter_type("Playlist") + ")", number),
             "MP4 (GiB)": ("DIVIDE(CALCULATE(SUM(Fato[Quantidade]), " + filter_type("MP4") + "), 1073741824)", dec),
         })
-        cards = [main, "Vídeos únicos", alt, "Inscrições", "Vídeos próprios"]
-        info = "As visualizações e pesquisas contam ocorrências reconhecidas. Ads ficam na auditoria. O Takeout informa o evento e o horário, com cobertura limitada ao período do arquivo."
+        cards = [main, "Vídeos únicos", "Canais assistidos", alt, "Inscrições"]
+        info = "Cada visualização representa uma ocorrência no histórico. Os temas pessoais são hipóteses por palavras no título. Os grupos sem evidência suficiente ficam sem classificação."
     metrics["Participação da categoria"] = (
         "DIVIDE([" + main + "], CALCULATE([" + main + "], REMOVEFILTERS(Categorias)))", percent
     )
@@ -227,7 +230,9 @@ def build_model(model_dir, rows, meta, cfg):
     fact_cols = {key: kind for key, kind in COLUMNS.items() if key != "DiaSemana"}
     tables = [
         tabular("Fato", rows, fact_cols, hidden=("Linha", "Data", "Categoria", "NaBiblioteca", "Quantidade", "ConteudoID"),
-                descriptions={"Origem": "Canal, artista ou agrupamento informado pela fonte e pelo tipo de linha."},
+                descriptions={"Artista": "Crédito da biblioteca ou do catálogo. Vazio quando não informado.",
+                              "Canal": "Canal publicado no registro de atividade ou no catálogo de vídeos.",
+                              "Tema": "Categoria da base pública ou tema inferido do título no Takeout de vídeo."},
                 measures=measures),
         tabular("Calendario", calendar, calendar_types, hidden=("Ordem",), date_key=True),
         tabular("Categorias", categories, {"Categoria": "string"}),
@@ -409,6 +414,7 @@ def nav(page, pages, active, meta, palette):
               size=12, color=palette["highlight"], weight="bold")
     for index, (name, page_id) in enumerate(pages):
         page.button(name, (30, 150 + index*58, 162, 43), palette, "PageNavigation", target=page_id, active=name == active)
+    page.text("Michel Benchimol", (32, 740, 160, 28), size=14, color=WHITE, weight="bold")
     page.text(meta["engine"] + "\n" + ("Base pública" if meta["mode"] == "demo" else "Takeout pessoal"),
               (32, 777, 160, 68), size=14, color="#E6D9E5")
     page.text(active, (MAIN_LEFT, 20, 760, 56), size=35, color=palette["ink"], weight="bold")
@@ -418,8 +424,8 @@ def body(page, section, cfg, meta, palette):
     tabs = {
         "Visão geral": "Resumo do recorte e comparação entre volume, frequência e cobertura.",
         "Tendências": "Observe o ritmo do período e compare intervalos equivalentes.",
-        "Conteúdo": "Examine a concentração por origem e compare o desempenho do conteúdo.",
-        "Biblioteca": "Explore a origem das faixas, os vínculos e os itens da coleção.",
+        "Conteúdo": "Compare os títulos, os canais e a distribuição por tema ou categoria.",
+        "Biblioteca": "Compare faixas, artistas e os créditos disponíveis na coleção.",
         "Detalhamento": "Consulte os registros do recorte e investigue resultados específicos.",
         "Metodologia": "Rastreie definições, cobertura, origem e controles da importação.",
     }
@@ -429,35 +435,38 @@ def body(page, section, cfg, meta, palette):
     time_field = field("Calendario", "Ano" if public and music else "Mes")
     date_field = field("Calendario", "Data")
     category = field("Categorias", "Categoria")
-    origin = key("Origem")
+    origin = key("Artista" if music else "Canal")
+    rank_origin = "Artista" if music else "Canal"
+    origin_label = "Artista" if music else "Canal"
+    theme = key("Tema")
+    rank_metric = "Reproduções FMA" if music and public else main
+    title_label = "Faixas" if music else "Vídeos"
+    title_fields = [key("Titulo"), origin] + ([key("Canal")] if music and not public else [])
+    group_slicer = category if music and not public else theme
+    group_label = "Vínculo" if music and not public else "Gênero" if music else "Categoria do vídeo" if public else "Tema inferido"
     if section != "Metodologia":
         page.button("Limpar filtros", (1376, 42, 190, 43), palette, "ClearAllSlicers")
     if section in {"Tendências", "Conteúdo", "Biblioteca", "Detalhamento"}:
         page.slicer("Ano do álbum" if public and music else "Mês", time_field, 240)
-        page.slicer("Categoria", category, 510)
-        page.slicer("Origem ou autoria", origin, 780)
+        page.slicer(group_label, group_slicer, 510)
+        page.slicer(origin_label, origin, 780)
     if section == "Visão geral":
         page.slicer("Ano" if public and music else "Mês", time_field, 1037, y=26, width=153)
-        page.slicer("Categoria", category, 1205, y=26, width=155)
+        page.slicer(group_label, group_slicer, 1205, y=26, width=155)
         card_width = 252
         for i, metric in enumerate(cfg["cards"]):
             page.card(metric, (MAIN_LEFT + i*(card_width+19), 128, card_width, 125), palette)
         overview_period = field("Calendario", "Trimestre") if public and not music else time_field
         page.chart("lineClusteredColumnComboChart", "Volume e indicador complementar no período",
                    (240, 280, 860, 334), overview_period, main, alt)
-        page.chart("donutChart", "Composição do recorte",
-                   (1120, 280, 455, 334), category if public or music else key("Tipo"), main if public or music else "Eventos",
-                   sorted_by="metric")
-        chart_group = category if public else key("Hora")
-        page.chart("clusteredBarChart", "Categorias por volume" if public else "Horários com maior atividade",
-                   (240, 634, 690, 238), chart_group, main, sorted_by="metric")
-        if not public and not music:
-            extras = ["Comentários", "Chats", "Playlists", "Eventos Google Ads"]
-        elif not public:
-            extras = ["Escutas identificadas", "Escutas com vínculo", "Itens de playlists"]
-        else:
-            extras = ["Eventos", "Cobertura de data", "Duração mediana (min)"]
-        page.table("Indicadores complementares", (950, 634, 625, 238), [measure(m) for m in extras])
+        page.chart("donutChart", "Escutas e vínculo com a biblioteca" if music and not public else group_label + " · distribuição",
+                   (1120, 280, 455, 334), group_slicer, main, sorted_by="metric")
+        page.table(title_label + " em destaque", (240, 634, 795, 238), [*title_fields, measure(rank_metric)],
+                   sort=(measure(rank_metric), "Descending"))
+        by_origin_title = "Artistas das faixas salvas" if music and not public else origin_label + " · ranking"
+        by_origin_metric = "Faixas salvas" if music and not public else rank_metric
+        page.table(by_origin_title, (1055, 634, 520, 238), [origin, measure(by_origin_metric)],
+                   sort=(measure(by_origin_metric), "Descending"))
     elif section == "Tendências":
         if public:
             page.chart("lineClusteredColumnComboChart", "Evolução por publicação" if not music else "Evolução por ano do álbum",
@@ -472,15 +481,26 @@ def body(page, section, cfg, meta, palette):
                    (917, 620, 658, 250), category if public else key("Hora"), "Cobertura de data" if public else main,
                    sorted_by="metric")
     elif section in {"Conteúdo", "Biblioteca"}:
-        title = "Faixas e origens" if music else "Canais e seus resultados"
-        page.chart("clusteredBarChart", "Volume por origem",
-                   (240, 228, 650, 642), origin, main, sorted_by="metric")
-        content_metrics = [main, "Participação da categoria", "Duração mediana (min)"] if public else [main, alt, "Eventos"]
-        page.table(title, (910, 228, 665, 642), [origin, *[measure(m) for m in content_metrics]],
-                   sort=(measure(main), "Descending"))
+        info_fields = [key("Album")] if music else [theme]
+        page.table(title_label + " por " + rank_metric.lower(), (240, 228, 825, 642),
+                   [*title_fields, *info_fields, measure(rank_metric)], sort=(measure(rank_metric), "Descending"))
+        if music and not public:
+            page.table("Artistas da biblioteca", (1085, 228, 490, 308), [origin, measure("Faixas salvas"), measure("Escutas com artista")],
+                       sort=(measure("Faixas salvas"), "Descending"))
+            page.table("Canais nas escutas", (1085, 556, 490, 314), [key("Canal"), measure(main)],
+                       sort=(measure(main), "Descending"))
+        else:
+            page.table(origin_label + " · ranking", (1085, 228, 490, 308), [origin, measure(rank_metric)],
+                       sort=(measure(rank_metric), "Descending"))
+            page.chart("clusteredBarChart", group_label + " por " + main.lower(),
+                       (1085, 556, 490, 314), group_slicer, main, sorted_by="metric")
     elif section == "Detalhamento":
         page.slicer("Tipo de registro", key("Tipo"), 1050)
         columns = [date_field, key("Tipo"), key("Estado"), key("Titulo"), origin, category]
+        if music:
+            columns += [key("Album"), theme] if public else [key("Album"), key("Canal")]
+        else:
+            columns += [theme]
         if public:
             columns += [key("Duracao"), measure(main)]
         else:
@@ -491,10 +511,12 @@ def body(page, section, cfg, meta, palette):
         mode = "Amostra pública" if public else "Exportação pessoal"
         page.text(mode, (270, 160, 570, 50), size=29, color=palette["ink"], weight="bold")
         page.text(cfg["detail"], (270, 218, 560, 155), size=19, color=INK)
-        page.text("Fonte", (270, 414, 560, 34), size=21, color=palette["ink"], weight="bold")
+        page.text("Análise e design", (270, 393, 560, 34), size=21, color=palette["ink"], weight="bold")
+        page.text("Michel Benchimol", (270, 430, 560, 36), size=19, color=INK)
+        page.text("Fonte dos dados", (270, 489, 560, 34), size=21, color=palette["ink"], weight="bold")
         source = meta["source"]
-        page.text(source["name"] + ("\n" + source["author"] if source.get("author") else "") +
-                  "\n" + source.get("url", ""), (270, 454, 580, 160), size=17, color=MUTED)
+        page.text("\n".join(filter(None, (source["name"], source.get("author"), source.get("license"), source.get("url")))),
+                  (270, 529, 580, 112), size=16, color=MUTED)
         page.text("Leitura do painel", (270, 649, 530, 34), size=21, weight="bold")
         page.text("Os cartões usam DAX e respondem aos filtros da página. A análise em HTML explica o recorte e os limites de interpretação.",
                   (270, 694, 555, 110), size=17, color=MUTED)

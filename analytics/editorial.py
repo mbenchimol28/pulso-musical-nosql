@@ -70,14 +70,28 @@ def write_editorial(target, rows, meta):
     kind = ("Faixa de catálogo" if public else "Escuta") if music else ("Vídeo público" if public else "Visualização")
     focus = [r for r in rows if r["Tipo"] == kind and r["Estado"] == "Válido"]
     distinct = len({r["ConteudoID"] for r in focus if r["ConteudoID"]})
-    by_origin = aggregate(focus, lambda r: r["Origem"])
-    by_type = aggregate(focus, lambda r: r["Categoria"])
+    origin_key = "Artista" if music else "Canal"
+    origin_label = "Artistas" if music else "Canais"
+    by_origin = aggregate(focus, lambda r: r[origin_key])
+    group_key = "Categoria" if music and not public else "Tema"
+    group_label = "Vínculo com a biblioteca" if music and not public else "Gêneros" if music else "Categorias" if public else "Temas inferidos"
+    by_type = aggregate(focus, lambda r: r[group_key])
+    if music and not public:
+        by_library_artist = aggregate(rows, lambda r: r["Artista"], predicate=lambda r: r["Tipo"] == "Faixa salva")
     days = sorted(r["Data"] for r in focus if r["Data"])
     label = "ano do álbum" if public and music else "mês de publicação" if public else "mês do evento"
     period = (days[0][:4] + " a " + days[-1][:4]) if public and music and days else (
         days[0] + " a " + days[-1] if days else "data indisponível")
     using_public_views = public and not music
     numeric = lambda r: (r["Visualizacoes"] or 0) if using_public_views else 1
+    rank_weight = (lambda r: r["Visualizacoes"] or 0) if public else (lambda r: 1)
+    rank_unit = "views" if using_public_views else "reproduções" if public else "escutas" if music else "reg."
+    titles = aggregate(focus, lambda r: " — ".join(filter(None, (r["Titulo"], r[origin_key] or r["Canal"])))
+                       if r["Titulo"] else None, rank_weight)
+    ranked_origins = aggregate(focus, lambda r: r[origin_key], rank_weight)
+    if music and not public:
+        ranked_origins = by_library_artist
+        origin_label = "Artistas na biblioteca"
     time = aggregate(focus, lambda r: r["Data"][:4 if public and music else 7] if r["Data"] else None, numeric)
     time_rows = sorted(time.items())[-12:]
     duration = [r["Duracao"]/60 for r in focus if r["Duracao"] is not None]
@@ -89,7 +103,7 @@ def write_editorial(target, rows, meta):
         last_tile = ("Escutas na biblioteca", pt(sum(r["NaBiblioteca"] or 0 for r in focus)))
     else:
         last_tile = ("Inscrições no arquivo", pt(meta["counts"].get("Inscrição", 0)))
-    cards = [(kind, pt(len(focus))), ("IDs distintos", pt(distinct)), ("Origens identificadas", pt(len(by_origin))), last_tile]
+    cards = [(kind, pt(len(focus))), ("IDs distintos", pt(distinct)), (origin_label, pt(len(ranked_origins))), last_tile]
     coverage = len(days) / len(focus) if focus else 0
     rounded_coverage = pt(100 * coverage)
     facts = [f"{rounded_coverage}% dos registros analisados têm data informada."]
@@ -103,11 +117,13 @@ def write_editorial(target, rows, meta):
         facts.append(f"{source} aparece em {pt(count)} registros, o equivalente a {share}% do recorte.")
     if not public:
         if music:
+            credited = sum(bool(r["Artista"]) for r in focus)
+            facts.append(f"{pt(credited)} escutas têm artista creditado por vínculo com uma faixa da biblioteca.")
             repeat = sum(r["ConteudoID"] is not None for r in focus) - distinct
             facts.append(f"Foram registradas {pt(repeat)} repetições de faixas identificadas.")
         else:
-            ads = sum(r["Estado"] == "Google Ads" for r in rows)
-            facts.append(f"A exportação contém {pt(ads)} entradas de histórico associadas ao Google Ads.")
+            themed = len(focus) - by_type.get("Sem classificação", 0)
+            facts.append(f"{pt(themed)} visualizações têm tema inferido pelo título, entre {pt(len(focus))} visualizações.")
     if duration:
         facts.append(f"A duração mediana entre as {pt(len(duration))} entradas com duração informada é de {pt(median(duration))} minutos.")
     src = meta["source"]
@@ -126,18 +142,24 @@ def write_editorial(target, rows, meta):
 <a href="#resumo">Resumo</a><a href="#evidencia">Evidências</a><a href="#qualidade">Qualidade</a>
 <a href="#metodo">Metodologia</a></nav></aside>
 <main><header class="masthead" id="resumo"><p class="source">{escape(mode)}</p>
-<h1>Relatório analítico</h1><p>{escape(src["name"])} · {escape(period)}</p></header>
+<h1>Relatório analítico</h1><p>Análise e design por Michel Benchimol</p><p>{escape(src["name"])} · {escape(period)}</p></header>
 <div class="toolbar">{nav_link}<a href="#qualidade">Ver reconciliação</a></div>
 <section class="cards" aria-label="Indicadores">{''.join(f'<div class="tile"><span>{escape(k)}</span><strong>{escape(v)}</strong></div>' for k,v in cards)}</section>
 <div class="pair" id="evidencia">
 <section class="panel"><h2>Evolução do recorte</h2><p>Últimos intervalos com data disponível, por {label}.</p>
 {bars(time_rows, "views" if using_public_views else "reg.")}</section>
-<section class="panel"><h2>Leituras principais</h2><ul>{part}</ul><h3>Composição por categoria</h3>{bars(by_type.most_common(7), "reg.")}</section>
+<section class="panel"><h2>Leituras principais</h2><ul>{part}</ul><h3>{escape(group_label)}</h3>{bars(by_type.most_common(7), "reg.")}</section>
+</div>
+<div class="pair">
+<section class="panel"><h2>{"Faixas" if music else "Vídeos"} em destaque</h2>{bars(titles.most_common(10), rank_unit)}</section>
+<section class="panel"><h2>{escape(origin_label)}</h2>{bars(ranked_origins.most_common(10), "faixas salvas" if music and not public else rank_unit)}</section>
 </div>
 <section class="panel" id="qualidade"><h2>Origem e reconciliação</h2><p>{escape(extraction)}</p>{row_table(controls)}</section>
 <section class="panel" id="metodo"><h2>Metodologia</h2><p>{escape(cfg["detail"])}</p>
 <p>O relatório descreve o arquivo analisado. Sem data informada, uma linha pode contribuir para totais gerais e fica fora das séries temporais.</p>
-<p>{escape(src.get("author", ""))} {escape(src.get("license", ""))} <a href="{escape(src.get("url", ""), quote=True)}">Documentação da fonte</a>.</p></section>
+<h3>Créditos</h3><p>Relatório, modelagem e design por Michel Benchimol.</p>
+<p>Dados de {escape(src.get("author") or src["name"])}{(" · " + escape(src["license"])) if src.get("license") else ""}.
+<a href="{escape(src.get("url", ""), quote=True)}">Documentação da fonte</a>{' · <a href="https://creativecommons.org/licenses/by/4.0/">Licença dos dados</a>' if src.get("license") == "CC BY 4.0" else ""}.</p></section>
 <footer>{escape(meta["project"])} · {escape(meta["engine"])} · Power BI e análise reprodutível</footer>
 </main></body></html>
 """

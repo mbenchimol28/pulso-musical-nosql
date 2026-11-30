@@ -15,7 +15,8 @@ from analytics.core import ROOT, SOURCE_TAKEOUT, public_manifest, safe_output, s
 COLUMNS = {
     "Linha": "int64", "Data": "dateTime", "Hora": "int64", "DiaSemana": "string",
     "Tipo": "string", "Estado": "string", "ConteudoID": "string", "Titulo": "string",
-    "Origem": "string", "Album": "string", "Categoria": "string", "Visualizacoes": "int64",
+    "Origem": "string", "Artista": "string", "Canal": "string", "Tema": "string",
+    "Album": "string", "Categoria": "string", "Visualizacoes": "int64",
     "Curtidas": "int64", "Comentarios": "int64", "Duracao": "int64", "NaBiblioteca": "int64",
     "Quantidade": "int64",
 }
