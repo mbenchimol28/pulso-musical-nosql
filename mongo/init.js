@@ -1,8 +1,10 @@
-for (const mode of ["takeout", "demo"]) {
-  const target = db.getSiblingDB("pulso_" + mode);
-  target.createUser({
-    user: "builder_" + mode,
-    pwd: process.env["MONGO_" + mode.toUpperCase() + "_PASSWORD"],
-    roles: [{role: "readWrite", db: target.getName()}],
-  });
+for (const mode of ["demo", "takeout"]) {
+  const target = db.getSiblingDB("portfolio_" + mode);
+  for (const [role, permission] of [["loader", "readWrite"], ["reader", "read"]]) {
+    target.createUser({
+      user: role + "_" + mode,
+      pwd: process.env["DB_" + mode.toUpperCase() + "_" + role.toUpperCase()],
+      roles: [{role: permission, db: target.getName()}],
+    });
+  }
 }

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from analytics.core import history, safe_output, video_id
-from tools.stage_demo import validate
+from tools.publish_bi import validate
 
 
 class TakeoutTests(unittest.TestCase):
@@ -43,8 +43,8 @@ class TakeoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = {"name": "fixture", "sha256": "0" * 64}
-            (root / "report.json").write_text(json.dumps({
-                "kind": "takeout", "source": source, "sentinel": "PRIVATE-FIXTURE-DO-NOT-PUBLISH"
+            (root / "controles.json").write_text(json.dumps({
+                "mode": "takeout", "source": source, "sentinel": "PRIVATE-FIXTURE-DO-NOT-PUBLISH"
             }), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "fonte pública"):
+            with self.assertRaisesRegex(ValueError, "base pública"):
                 validate(root, source, {})

@@ -1,16 +1,11 @@
-import argparse
 import csv
 import hashlib
 import json
 import re
-import shutil
-import tempfile
 import unicodedata
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -205,25 +200,6 @@ def integers(value):
         return None
 
 
-def write_json(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")), encoding="utf-8")
-
-
-def series(title, label, measure, rows):
-    return {"title": title, "columns": [label, measure], "rows": [list(r) for r in rows]}
-
-
-def report(project, theme, mode, source, caption, metrics, charts, tables_, audit):
-    return {
-        "version": 1, "project": project, "theme": theme, "kind": mode, "source": source,
-        "caption": caption, "metrics": metrics, "charts": charts, "tables": tables_, "audit": audit,
-    }
-
-
-def table(title, columns, rows):
-    return {"title": title, "columns": columns, "rows": [list(r) for r in rows]}
-
-
 def safe_output(path, source=None):
     target = path.resolve()
     if any((ancestor / ".git").exists() for ancestor in (target, *target.parents)):
@@ -242,98 +218,3 @@ def public_manifest(source):
     if digest != manifest["sha256"]:
         raise ValueError("Checksum da fonte pública diverge do manifesto versionado.")
     return manifest
-
-
-def current(output):
-    root = safe_output(output)
-    run_id = (root / "current.txt").read_text(encoding="ascii").strip()
-    if not re.fullmatch(r"[0-9a-f]{32}", run_id):
-        raise ValueError("Identificador de execução inválido.")
-    snapshot = (root / run_id).resolve()
-    if snapshot.parent != root or not (snapshot / "report.json").is_file():
-        raise ValueError("Execução local incompleta.")
-    return snapshot
-
-
-ASSETS = ("index.html", "styles.css", "app.js", "report.json", "relatorio.xlsx")
-MIME = {"html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8",
-        "js": "text/javascript; charset=utf-8", "json": "application/json; charset=utf-8",
-        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
-
-
-def serve(output, port):
-    snapshot = current(output)
-
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
-
-        def do_GET(self):
-            if (self.headers.get("Host") != f"127.0.0.1:{port}"
-                or self.headers.get("Sec-Fetch-Site") == "cross-site"):
-                self.send_error(403)
-                return
-            name = urlsplit(self.path).path.strip("/") or "index.html"
-            if name not in ASSETS or not (snapshot / name).is_file():
-                self.send_error(404)
-                return
-            data = (snapshot / name).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", MIME[name.rsplit(".", 1)[1]])
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.end_headers()
-            self.wfile.write(data)
-
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
-        print(f"http://127.0.0.1:{port}/", flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
-
-
-def main(build, default_port):
-    parser = argparse.ArgumentParser()
-    subcommands = parser.add_subparsers(dest="command", required=True)
-    new = subcommands.add_parser("build")
-    new.add_argument("--mode", choices=("takeout", "demo"), required=True)
-    new.add_argument("--source", type=Path, required=True)
-    new.add_argument("--out", type=Path, required=True)
-    web = subcommands.add_parser("serve")
-    web.add_argument("--out", type=Path, required=True)
-    web.add_argument("--port", type=int, default=default_port)
-    locate = subcommands.add_parser("current")
-    locate.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args()
-    try:
-        if args.command == "serve":
-            serve(args.out, args.port)
-            return
-        if args.command == "current":
-            print(current(args.out))
-            return
-        source = args.source.resolve(strict=True)
-        if args.mode == "takeout" and not source.is_dir():
-            raise ValueError("O modo takeout requer uma pasta extraída.")
-        manifest = public_manifest(source) if args.mode == "demo" else None
-        out = safe_output(args.out, source)
-        out.mkdir(parents=True, exist_ok=True)
-        run_id = uuid4().hex
-        with tempfile.TemporaryDirectory(prefix=".stage-", dir=out) as stage:
-            staged = Path(stage) / run_id
-            staged.mkdir()
-            result = build(source, staged, args.mode, manifest)
-            for name in ASSETS[:3]:
-                shutil.copyfile(ROOT / "web" / name, staged / name)
-            write_json(staged / "report.json", result)
-            staged.rename(out / run_id)
-            pointer = Path(stage) / "current.txt"
-            pointer.write_text(run_id + "\n", encoding="ascii")
-            pointer.replace(out / "current.txt")
-        print(out / run_id)
-    except (ValueError, OSError, csv.Error) as exc:
-        parser.exit(2, f"Falha na execução ({type(exc).__name__}). {exc if type(exc) is ValueError else 'Confira origem, dependências e permissões.'}\n")

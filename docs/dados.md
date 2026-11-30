@@ -1,15 +1,23 @@
-# Dados e metodologia
+# Dados e medidas
 
-| Coleção | Unidade | Campos analíticos |
-|---|---|---|
-| `plays` | Um evento válido de escuta | execução, ID da origem, instante UTC, data local, mês, hora, ID da faixa, título e canal |
-| `tracks` | Uma faixa na biblioteca | execução, ID do vídeo, título, álbum e array de artistas |
-| `playlist_items` | Um item de playlist com faixa conhecida | execução, título da playlist, ID do vídeo |
-| `catalog` | Uma faixa no catálogo FMA | IDs, título, artista, álbum, gênero principal, gêneros secundários, ano do álbum, duração em segundos e reproduções no FMA |
+| Objeto | Granularidade |
+|---|---|
+| Fato | Uma unidade de informação da fonte, com tipo, estado, ID disponível, data, origem e medidas da unidade |
+| Calendario | Um dia por ano abrangido pela fonte, com mês, trimestre e dia da semana ordenado |
+| Categorias | Uma linha por categoria, usada como dimensão |
+| Qualidade | Uma linha por controle da origem ou da carga |
 
-- **Evento de escuta** é um registro válido de visualização atribuído a YouTube Music. Cada evento é mantido e a contagem de faixas únicas exige ID.
-- **Reproduções repetidas** somam todas as ocorrências posteriores à primeira por ID de faixa. **Cobertura da biblioteca** usa a quantidade de eventos com ID presente no CSV dividida pelo total de eventos válidos.
-- **Artistas na biblioteca** vêm do CSV. Uma faixa pode contribuir para vários artistas. O canal identificado no histórico tem uma classificação própria.
-- **Playlists** incluem itens cujo ID foi localizado na biblioteca ou no histórico musical. A auditoria mostra itens da origem e arquivos de associação pendente.
-- **Anos** representam o ano do álbum registrado no FMA. A média de duração usa faixas com duração conhecida. O agrupamento por gênero inclui os gêneros principais faltantes em uma linha separada. Os gráficos de catálogo usam as observações da fonte e suas taxas de cobertura.
-- Cada rodada grava documentos com uma chave de execução. Os pipelines sempre filtram por essa chave. O arquivo `current.txt` identifica o snapshot acessível pelo painel web.
+As dimensões de data e categoria filtram o fato. A tabela de qualidade permanece independente para conservar as contagens da origem.
+
+| Medida | Regra |
+|---|---|
+| Eventos | `COUNTROWS(Fato)` no contexto de filtros |
+| IDs distintos | `DISTINCTCOUNTNOBLANK` para eventos elegíveis |
+| Média móvel de 7 dias | Média diária com dias sem eventos incluídos, entre a primeira e a última ocorrência observada |
+| Cobertura | Número de registros com atributo observado dividido pelo total elegível |
+| Participação da categoria | Volume do contexto sobre o total ao remover apenas a dimensão de categoria |
+| Duração | Duração registrada convertida de segundos para minutos |
+
+**Escuta** é uma ocorrência registrada no Takeout. **Repetição** conta ocorrências identificadas além da primeira por faixa. **Vínculo** exige ID idêntico ao da biblioteca. Quando só há canal, a coluna de origem o identifica como tal. No FMA, ano se refere ao álbum, e os agrupamentos por nome podem reunir artistas ou álbuns homônimos.
+
+O fuso para os eventos pessoais é `America/Sao_Paulo`. Os indicadores representam a fonte efetivamente disponível. A consulta DAX de conferência está em `Painel.SemanticModel/DAXQueries` e pode ser confrontada com a saída do R.

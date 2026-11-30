@@ -1,15 +1,38 @@
 services:
-  mongo:
+  database:
     image: mongo:8.0.18
-    ports:
-      - "127.0.0.1:27128:27017"
     environment:
-      MONGO_INITDB_ROOT_USERNAME: analytics_operator
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?defina a senha de administração}
-      MONGO_TAKEOUT_PASSWORD: ${MONGO_TAKEOUT_PASSWORD:?defina a senha de importação pessoal}
-      MONGO_DEMO_PASSWORD: ${MONGO_DEMO_PASSWORD:?defina a senha de importação pública}
+      MONGO_INITDB_ROOT_USERNAME: operator
+      MONGO_INITDB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?execute tools/start-stack.ps1}"
+      DB_DEMO_LOADER: "${DB_DEMO_LOADER:?execute tools/start-stack.ps1}"
+      DB_DEMO_READER: "${DB_DEMO_READER:?execute tools/start-stack.ps1}"
+      DB_TAKEOUT_LOADER: "${DB_TAKEOUT_LOADER:?execute tools/start-stack.ps1}"
+      DB_TAKEOUT_READER: "${DB_TAKEOUT_READER:?execute tools/start-stack.ps1}"
     volumes:
-      - pulso_data:/data/db
-      - ./mongo/init.js:/docker-entrypoint-initdb.d/10-users.js:ro
+      - mongodb_data:/data/db
+      - ./mongo/init.js:/docker-entrypoint-initdb.d/10-portfolio.js:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)"]
+      interval: 4s
+      timeout: 4s
+      retries: 35
+  gateway:
+    build: ./docker/ssh
+    environment:
+      PORTFOLIO_DESTINATION: "database:27017"
+    ports: ["127.0.0.1:22266:2222"]
+    volumes:
+      - ssh_keys:/hostkeys
+      - "${ANALYTICS_SSH_CLIENT_PUBLIC:?execute tools/start-stack.ps1}:/run/portfolio/client.pub:ro"
+    networks: [data, ingress]
+    depends_on:
+      database:
+        condition: service_healthy
 volumes:
-  pulso_data:
+  mongodb_data:
+  ssh_keys:
+networks:
+  data:
+    internal: true
+  ingress: {}

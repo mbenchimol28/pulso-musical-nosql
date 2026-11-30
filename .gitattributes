@@ -1,2 +1,5 @@
 * text=auto
-*.xlsx binary
+/demo/* -text
+*.sh text eol=lf
+*.pbix binary
+*.pbit binary

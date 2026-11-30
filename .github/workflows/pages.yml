@@ -22,7 +22,7 @@ jobs:
       - name: Testar importação e proteção da publicação
         run: python -m unittest discover -s tests -v
       - name: Empacotar somente os artefatos públicos
-        run: python tools/stage_demo.py _site
+        run: python tools/publish_bi.py _site
       - name: Enviar artefato do site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1

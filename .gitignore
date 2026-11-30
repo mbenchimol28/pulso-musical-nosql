@@ -17,5 +17,12 @@ preview-*.png
 *.inspect.ndjson
 **/report.json
 **/*.xlsx
-!demo/report.json
-!demo/relatorio.xlsx
+!demo/power-bi.zip
+.pbi/
+*.pbix
+*.pbit
+*.abf
+stack.env
+known_hosts
+client_ed25519*
+dados.csv
