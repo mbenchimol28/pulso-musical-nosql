@@ -10,6 +10,45 @@ CARDS = {"card", "cardVisual"}
 TABLES = {"tableEx", "pivotTable"}
 
 
+def literal(value):
+    return {"expr": {"Literal": {"Value": value}}}
+
+
+def phone_format(file, visual, width):
+    definition = visual["visual"]
+    kind = definition["visualType"]
+    if kind == "cardVisual" and width == HALF:
+        return {"objects": {"label": [{"selector": {"id": "default"}, "properties": {"fontSize": literal("9D")}}]}}
+    if kind == "tableEx":
+        query = definition.get("query", {})
+        projections = query.get("queryState", {}).get("Values", {}).get("projections", [])
+        sort = query.get("sortDefinition", {}).get("sort", [])
+        if sort and any(item["queryRef"].startswith("Fato.") for item in projections):
+            original = list(projections)
+            primary = sort[0]["field"]
+            if "Measure" in primary:
+                projections.sort(key=lambda item: item["field"] != primary)
+            else:
+                # Keep the date and the title visible together in the record list.
+                projections.sort(key=lambda item: 0 if item["field"] == primary else
+                                 1 if item.get("queryRef") == "Fato.Titulo" else 2)
+            if projections != original:
+                file.write_text(json.dumps(visual, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            sizes = [88, 177] + [110] * max(0, len(projections) - 2)
+            return {"objects": {
+                "columnHeaders": [{"properties": {
+                    "autoSizeColumnWidth": literal("false"), "customColumnWidth": literal("true")
+                }}],
+                "columnWidth": [
+                    {"selector": {"metadata": p["queryRef"]}, "properties": {"value": literal(f"{size}D")}}
+                    for p, size in zip(projections, sizes)
+                ],
+            }}
+    if kind.endswith("Chart"):
+        return {"visualContainerObjects": {"subTitle": [{"properties": {"show": literal("false")}}]}}
+    return {}
+
+
 def load(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
@@ -60,7 +99,7 @@ def place(rows, root):
         if not 1 <= len(items) <= 2 or height <= 0:
             raise ValueError("Cada linha móvel deve ter um ou dois visuais e altura positiva.")
         width = WIDTH if len(items) == 1 else HALF
-        for index, (file, _) in enumerate(items):
+        for index, (file, visual) in enumerate(items):
             target = file.with_name("mobile.json")
             if not target.is_relative_to(root):
                 raise ValueError("Visual fora do relatório.")
@@ -68,6 +107,7 @@ def place(rows, root):
                 "$schema": SCHEMA,
                 "position": {"x": index * (HALF + GAP), "y": position_y, "z": order * 1000,
                              "width": width, "height": height, "tabOrder": order * 1000},
+                **phone_format(file, visual, width),
             }
             target.write_text(json.dumps(mobile, indent=2) + "\n", encoding="utf-8")
             order += 1
