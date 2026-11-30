@@ -26,7 +26,8 @@ def takeout(source):
                                          if re.fullmatch(r"artistname\d+", k) and v and v.strip()))
             library[key] = (get(row, "songtitle"), get(row, "albumtitle"), ", ".join(artists) or None)
             title, album, artist = library[key]
-            event(rows, "Faixa salva", ConteudoID=key, Titulo=title, Origem=artist, Album=album, Categoria="Biblioteca")
+            event(rows, "Faixa salva", ConteudoID=key, Titulo=title, Origem=artist, Artista=artist, Album=album, Categoria="Biblioteca")
+    tracks = dict(library)
     known = set(library)
     for row in history(source):
         if row["kind"] != "watch":
@@ -39,8 +40,11 @@ def takeout(source):
         if key:
             known.add(key)
         title, album, artist = library.get(key, (None, None, None))
+        channel = row.get("channel")
+        if key and key not in tracks:
+            tracks[key] = (row.get("title"), None, None)
         event(rows, "Escuta", at=row.get("at"), state=STATUS[row["status"]], ConteudoID=key,
-              Titulo=title or row.get("title"), Origem=artist or row.get("channel") or "Identificação indisponível",
+              Titulo=title or row.get("title"), Origem=artist or channel, Artista=artist, Canal=channel,
               Album=album, Categoria="Na biblioteca" if key in library else "Fora da biblioteca",
               NaBiblioteca=int(key in library))
     metadata, members, unresolved = playlists(source)
@@ -48,7 +52,9 @@ def takeout(source):
     audit["Arquivos de playlist sem vínculo"] = unresolved
     for key, vid, _, _ in members:
         if key and vid in known:
-            event(rows, "Faixa em playlist", ConteudoID=vid, Origem=names[key], Categoria="Playlists do Takeout")
+            title, album, artist = tracks[vid]
+            event(rows, "Faixa em playlist", ConteudoID=vid, Titulo=title, Album=album,
+                  Artista=artist, Origem=names[key], Categoria="Playlists do Takeout")
     return rows, dict(audit)
 
 
@@ -59,7 +65,8 @@ def demo(source):
         year = row["year"]
         day = date(year, 1, 1) if year and 1800 <= year <= 2026 else None
         event(rows, "Faixa de catálogo", day=day, ConteudoID=str(row["track_id"]),
-              Titulo=row["title"], Origem=row["artist"], Album=row["album"], Categoria=row["genre"] or "Gênero indisponível",
+              Titulo=row["title"], Origem=row["artist"], Artista=row["artist"], Album=row["album"],
+              Categoria=row["genre"] or "Gênero indisponível", Tema=row["genre"],
               Visualizacoes=row["listens"], Duracao=row["duration"])
     return rows, dict(audit)
 

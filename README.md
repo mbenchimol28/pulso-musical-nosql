@@ -4,6 +4,10 @@ Projeto de análise de YouTube Music em **MongoDB**, com modelo semântico e cin
 
 [Relatório e demonstração pública](https://mbenchimol28.github.io/pulso-musical-nosql/) · [Projeto Power BI público](demo/power-bi.zip)
 
+Análise, modelagem e design por **Michel Benchimol**. O painel mostra títulos, artistas e álbuns quando a fonte os informa. Os gêneros da demonstração vêm do [Free Music Archive](https://github.com/mdeff/fma).
+
+No relatório pessoal, os créditos de artista das escutas usam vínculos por ID com a biblioteca. O relatório apresenta os canais do histórico em uma coluna própria e contabiliza a cobertura dos créditos.
+
 ## Painel
 
 | Página | Pergunta |
