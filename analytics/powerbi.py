@@ -10,6 +10,7 @@ import zlib
 
 from .bi_data import COLUMNS
 from .core import ROOT
+from .phone import write_phone_layout
 
 
 FABRIC = "https://developer.microsoft.com/json-schemas/fabric/"
@@ -573,6 +574,7 @@ def write_project(target, rows, meta):
         page = Page(page_dir, page_id)
         nav(page, pages, section, meta, palette)
         body(page, section, cfg, meta, palette)
+    write_phone_layout(report_dir)
     platform_file = report_dir / ".platform"
     platform = json.loads(platform_file.read_text(encoding="utf-8"))
     platform["metadata"]["displayName"] = meta["project"]
