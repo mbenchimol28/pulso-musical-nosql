@@ -1,2 +1,2 @@
-pymongo==4.15.5
+pymongo==4.18.3
 tzdata==2025.2
