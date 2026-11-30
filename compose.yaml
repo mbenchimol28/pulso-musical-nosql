@@ -1,6 +1,6 @@
 services:
   database:
-    image: mongo:8.0.18
+    image: mongo:8.0.38
     environment:
       MONGO_INITDB_ROOT_USERNAME: operator
       MONGO_INITDB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?execute tools/start-stack.ps1}"
