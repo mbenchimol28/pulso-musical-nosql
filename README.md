@@ -2,7 +2,7 @@
 
 Projeto de análise de YouTube Music em **MongoDB**, com modelo semântico e cinco páginas nativas em Power BI Desktop.
 
-[Relatório e demonstração pública](https://mbenchimol28.github.io/pulso-musical-nosql/) · [Projeto Power BI público](demo/power-bi.zip)
+[Relatório para celular e demonstração pública](https://mbenchimol28.github.io/pulso-musical-nosql/) · [Projeto Power BI público](demo/power-bi.zip)
 
 As cinco páginas do Power BI também têm layout de telefone. A versão vertical mostra primeiro as escutas e os indicadores da coleção, seguidos por tendências, rankings por faixa e créditos de artistas.
 
